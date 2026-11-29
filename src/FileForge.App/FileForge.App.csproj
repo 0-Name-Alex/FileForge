@@ -10,14 +10,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="assets\app_icon.ico">
+    <None Include="assets\app_icon.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </Content>
-    <Content Include="assets\app_icon.png">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </Content>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </None>
     <Resource Include="assets\app_icon.ico" />
     <Resource Include="assets\app_icon.png" />
   </ItemGroup>
@@ -31,6 +28,7 @@
     <None Include="..\FileForge.Adapters.Python\converter_cli.py">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </None>
   </ItemGroup>
 

@@ -14,15 +14,31 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/0-Name-Alex/FileForge/releases/latest"><img src="https://img.shields.io/github/v/release/0-Name-Alex/FileForge?style=for-the-badge&logo=github&label=Release&color=2ea44f" alt="Latest Release" /></a>
+  <a href="https://github.com/0-Name-Alex/FileForge/stargazers"><img src="https://img.shields.io/github/stars/0-Name-Alex/FileForge?style=for-the-badge&logo=github&color=f59e0b" alt="GitHub Stars" /></a>
   <a href="https://microsoft.com"><img src="https://img.shields.io/badge/OS-Windows%2011%20x64-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 11" /></a>
   <a href="https://dotnet.microsoft.com/"><img src="https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10" /></a>
-  <a href="https://docs.microsoft.com/dotnet/csharp/"><img src="https://img.shields.io/badge/Language-C%23%2014-239120?style=for-the-badge&logo=csharp&logoColor=white" alt="C# 14" /></a>
   <a href="https://python.org"><img src="https://img.shields.io/badge/Python-3.14-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.14" /></a>
   <a href="#-memory-governor--benchmark"><img src="https://img.shields.io/badge/Idle%20RAM-~1.2%20MB-success?style=for-the-badge&logo=speedtest&logoColor=white" alt="Idle RAM" /></a>
-  <a href="https://github.com/0-Name-Alex"><img src="https://img.shields.io/badge/Author-0--Name--Alex-FF5722?style=for-the-badge&logo=github&logoColor=white" alt="0-Name-Alex" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/0-Name-Alex/FileForge?style=for-the-badge&color=blue" alt="MIT License" /></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/0-Name-Alex/FileForge/releases/latest"><strong>⬇️ Download Latest Release (Setup.exe / Portable ZIP)</strong></a>
+  &nbsp;•&nbsp;
+  <a href="#-quick-start--installation"><strong>⚡ Quick Start</strong></a>
+  &nbsp;•&nbsp;
+  <a href="#-comprehensive-format-conversion-matrix"><strong>🔄 Supported Formats</strong></a>
+  &nbsp;•&nbsp;
+  <a href="https://github.com/0-Name-Alex/FileForge/issues"><strong>💬 Request a Feature</strong></a>
 </p>
 
 ---
+
+<!--
+🎬 HIGH-IMPACT TIP: Record a 10–15 second .mp4 showing Ctrl+Alt+F -> drag files -> instant conversion + Task Manager (~1.2 MB idle RAM),
+then edit this README on GitHub and drag-and-drop the .mp4 right here to embed an auto-playing demo video!
+-->
 
 ## 🌟 What is FileForge?
 
@@ -94,6 +110,9 @@ FileForge is engineered to be featherweight. Compare the active memory usage:
 
 ## 🏗️ Architecture & Solution Blueprint
 
+<details>
+<summary><strong>Click to expand project structure &amp; module breakdown</strong></summary>
+
 ```
 📁 FileForge/
 ├── 📂 assets/                              # Brand visuals & application icons
@@ -131,11 +150,16 @@ FileForge is engineered to be featherweight. Compare the active memory usage:
 └── 🚀 publish_to_github.cmd                # Automated GitHub repository publisher
 ```
 
+</details>
+
 ---
 
 ## 🚀 Quick Start & Installation
 
-### 1️⃣ Run Directly
+### 0️⃣ Download Pre-Built Windows Release (Recommended for Users)
+Grab the latest **`Setup.exe`** installer or standalone portable **`.zip`** from the [**GitHub Releases page**](https://github.com/0-Name-Alex/FileForge/releases/latest) — no `.NET` SDK or build tools required.
+
+### 1️⃣ Run From Source
 You can run the application immediately with:
 ```powershell
 .\run.cmd

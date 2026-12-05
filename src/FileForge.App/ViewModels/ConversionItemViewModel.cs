@@ -67,6 +67,8 @@ public sealed class ConversionItemViewModel : ObservableObject
         set => SetProperty(ref _isSelected, value);
     }
 
+    public bool IsPdf => string.Equals(Model.SourceFormat, "pdf", StringComparison.OrdinalIgnoreCase);
+
     public string DestinationPath => Model.DestinationPath;
 
     public ICommand OpenOutputFolderCommand { get; }

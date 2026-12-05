@@ -29,6 +29,12 @@
       <DockPanel>
         <!-- Right side: actions -->
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Style="{StaticResource SubtleBtn}" Padding="10,5" Margin="0,0,6,0" Click="OnOpenPdfEditorClick" ToolTip="Open Interactive PDF Editor (edit text, whiteout, highlight, sign)">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE70F;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" />
+              <TextBlock Text="Edit PDF" FontSize="12" FontWeight="SemiBold" Margin="6,0,0,0" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
           <Button Style="{StaticResource IconBtn}" Command="{Binding TrimMemoryCommand}" ToolTip="Trim memory">
             <TextBlock Text="&#xECA7;" FontFamily="{StaticResource IconFont}" FontSize="14" />
           </Button>
@@ -228,6 +234,14 @@
 
                 <!-- Row actions -->
                 <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button Style="{StaticResource IconBtn}"
+                          Visibility="{Binding IsPdf, Converter={StaticResource BoolVis}}"
+                          Click="OnEditRowPdfClick"
+                          ToolTip="Edit this PDF (text, whiteout, highlight, sign)"
+                          Margin="0,0,2,0">
+                    <TextBlock Text="&#xE70F;" FontFamily="{StaticResource IconFont}" FontSize="12"
+                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                  </Button>
                   <Button Style="{StaticResource IconBtn}" Command="{Binding OpenOutputFolderCommand}" ToolTip="Show in Explorer">
                     <TextBlock Text="&#xED25;" FontFamily="{StaticResource IconFont}" FontSize="12" />
                   </Button>

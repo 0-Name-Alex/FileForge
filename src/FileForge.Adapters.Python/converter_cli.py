@@ -244,6 +244,295 @@ def split_pdf(source_path: Path, output_dir: Path, out_format: str = 'pdf'):
 
     return False
 
+
+def _parse_hex_rgba(hex_color: str, default_alpha: int = 255) -> tuple[int, int, int, int]:
+    """Parse #RRGGBB or #AARRGGBB hex strings into RGBA byte tuples."""
+    s = (hex_color or "#111827").strip().lstrip("#")
+    if len(s) == 8:
+        a = int(s[0:2], 16)
+        r, g, b = int(s[2:4], 16), int(s[4:6], 16), int(s[6:8], 16)
+        return r, g, b, a
+    if len(s) == 6:
+        r, g, b = int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
+        return r, g, b, default_alpha
+    return 17, 24, 39, default_alpha
+
+
+def _rotate_pil_cw(image, cw_deg: int):
+    from PIL import Image
+    rot = cw_deg % 360
+    if rot == 90:
+        return image.transpose(Image.Transpose.ROTATE_270)
+    if rot == 180:
+        return image.transpose(Image.Transpose.ROTATE_180)
+    if rot == 270:
+        return image.transpose(Image.Transpose.ROTATE_90)
+    return image
+
+
+def _rotate_norm_rect_cw(nx: float, ny: float, nw: float, nh: float, cw_deg: int) -> tuple[float, float, float, float]:
+    rot = cw_deg % 360
+    if rot == 90:
+        return 1.0 - ny - nh, nx, nh, nw
+    if rot == 180:
+        return 1.0 - nx - nw, 1.0 - ny - nh, nw, nh
+    if rot == 270:
+        return ny, 1.0 - nx - nw, nh, nw
+    return nx, ny, nw, nh
+
+
+def pdf_info(source_path: Path, thumb_dir: Path) -> dict:
+    """Inspect a PDF and generate crisp PNG thumbnails for all pages."""
+    import pypdfium2 as pdfium
+    thumb_dir.mkdir(parents=True, exist_ok=True)
+    doc = pdfium.PdfDocument(str(source_path.resolve()))
+    pages = []
+    try:
+        for i in range(len(doc)):
+            page = doc[i]
+            w_pt, h_pt = page.get_size()
+            scale = max(0.2, min(1.0, 220.0 / max(1.0, float(w_pt))))
+            bmp = page.render(scale=scale)
+            img = bmp.to_pil()
+            thumb_path = thumb_dir / f"thumb_{i:04d}.png"
+            img.save(thumb_path, format="PNG")
+            pages.append({
+                "index": i,
+                "widthPt": round(float(w_pt), 2),
+                "heightPt": round(float(h_pt), 2),
+                "thumbPath": str(thumb_path),
+            })
+        return {"status": "success", "pageCount": len(doc), "pages": pages}
+    finally:
+        doc.close()
+
+
+def pdf_render_page(source_path: Path, page_idx: int, out_png: Path, text_json_path: Path | None, scale: float = 2.0, rotate_cw: int = 0) -> dict:
+    """Render one PDF page at crisp DPI and extract selectable text line bounding boxes."""
+    import pypdfium2 as pdfium
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    doc = pdfium.PdfDocument(str(source_path.resolve()))
+    try:
+        if page_idx < 0 or page_idx >= len(doc):
+            raise ValueError(f"Page index {page_idx} out of range (0..{len(doc)-1}).")
+        page = doc[page_idx]
+        w_pt, h_pt = page.get_size()
+        img = page.render(scale=scale).to_pil()
+        img = _rotate_pil_cw(img, rotate_cw)
+        img.save(out_png, format="PNG")
+
+        text_boxes = []
+        if text_json_path is not None:
+            tp = page.get_textpage()
+            rect_count = tp.count_rects()
+            for r_i in range(rect_count):
+                left, bottom, right, top = tp.get_rect(r_i)
+                text = tp.get_text_bounded(left, bottom, right, top) or ""
+                text = text.replace("\r", "").strip()
+                if not text:
+                    continue
+                nx = max(0.0, min(1.0, left / max(1.0, w_pt)))
+                nw = max(0.005, min(1.0 - nx, (right - left) / max(1.0, w_pt)))
+                ny = max(0.0, min(1.0, 1.0 - (top / max(1.0, h_pt))))
+                nh = max(0.008, min(1.0 - ny, (top - bottom) / max(1.0, h_pt)))
+                nx, ny, nw, nh = _rotate_norm_rect_cw(nx, ny, nw, nh, rotate_cw)
+                font_pt = max(8.0, min(48.0, (top - bottom) * 0.88))
+                text_boxes.append({
+                    "nx": round(nx, 5),
+                    "ny": round(ny, 5),
+                    "nw": round(nw, 5),
+                    "nh": round(nh, 5),
+                    "fontSize": round(font_pt, 1),
+                    "text": text,
+                })
+            text_json_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(text_json_path, "w", encoding="utf-8") as tf:
+                json.dump(text_boxes, tf)
+
+        vis_w, vis_h = (h_pt, w_pt) if (rotate_cw % 180) != 0 else (w_pt, h_pt)
+        return {
+            "status": "success",
+            "page": page_idx,
+            "widthPt": round(float(vis_w), 2),
+            "heightPt": round(float(vis_h), 2),
+            "imagePath": str(out_png),
+            "textCount": len(text_boxes),
+        }
+    finally:
+        doc.close()
+
+
+def pdf_apply_edits(source_path: Path, target_path: Path, edits_manifest_path: Path) -> dict:
+    """Apply page ordering/rotation via pypdf and embed vector/image annotations via pypdfium2."""
+    import ctypes
+    from pypdf import PdfReader, PdfWriter
+    import pypdfium2 as pdfium
+    import pypdfium2.raw as raw
+    from PIL import Image
+
+    with open(edits_manifest_path, "r", encoding="utf-8") as mf:
+        manifest = json.load(mf)
+
+    page_specs = manifest.get("pages") or []
+    if not page_specs:
+        raise ValueError("Cannot save a PDF with zero pages.")
+
+    reader = PdfReader(str(source_path.resolve()))
+    writer = PdfWriter()
+
+    for spec in page_specs:
+        src_idx = int(spec["sourcePage"])
+        if src_idx < 0 or src_idx >= len(reader.pages):
+            continue
+        out_page = writer.add_page(reader.pages[src_idx])
+        rot_delta = int(spec.get("rotateDelta", 0)) % 360
+        if rot_delta != 0:
+            out_page.rotate(rot_delta)
+        # Bake page /Rotate into upright content stream so PDFium edits align 1:1 with visual coordinates
+        if int(out_page.get("/Rotate", 0) or 0) % 360 != 0:
+            out_page.transfer_rotation_to_content()
+
+    if len(writer.pages) == 0:
+        raise ValueError("No valid source pages selected for output PDF.")
+
+    tmp_pdf = Path(tempfile.NamedTemporaryFile(suffix=".pdf", delete=False).name)
+    try:
+        with open(tmp_pdf, "wb") as tf:
+            writer.write(tf)
+
+        doc = pdfium.PdfDocument(str(tmp_pdf))
+        font_cache = {}
+        try:
+            def get_font(font_name: str):
+                key = font_name or "Helvetica"
+                if key not in font_cache:
+                    font_cache[key] = raw.FPDFText_LoadStandardFont(doc.raw, key.encode("ascii", "ignore"))
+                return font_cache[key]
+
+            for out_idx, spec in enumerate(page_specs):
+                if out_idx >= len(doc):
+                    break
+                edits = spec.get("edits") or []
+                if not edits:
+                    continue
+
+                page = doc[out_idx]
+                w_pt, h_pt = page.get_size()
+
+                for item in edits:
+                    etype = (item.get("type") or "").lower()
+                    nx = float(item.get("nx", 0.0))
+                    ny = float(item.get("ny", 0.0))
+                    nw = float(item.get("nw", 0.0))
+                    nh = float(item.get("nh", 0.0))
+                    x = nx * w_pt
+                    w = max(1.0, nw * w_pt)
+                    h = max(1.0, nh * h_pt)
+                    y = (1.0 - ny - nh) * h_pt
+
+                    if etype in ("whiteout", "redact", "highlight", "rect"):
+                        if etype == "whiteout":
+                            r, g, b, a = _parse_hex_rgba(item.get("fill") or "#FFFFFF", 255)
+                            do_fill, do_stroke = 1, 0
+                        elif etype == "redact":
+                            r, g, b, a = 12, 12, 14, 255
+                            do_fill, do_stroke = 1, 0
+                        elif etype == "highlight":
+                            opacity = float(item.get("opacity", 0.36))
+                            a = max(20, min(230, int(round(opacity * 255))))
+                            r, g, b, _ = _parse_hex_rgba(item.get("color") or "#FACC15", a)
+                            do_fill, do_stroke = 1, 0
+                        else:
+                            fill_hex = item.get("fill") or ""
+                            do_fill = 1 if fill_hex else 0
+                            do_stroke = 1
+                            r, g, b, a = _parse_hex_rgba(fill_hex or "#FFFFFF", 0)
+
+                        rect = raw.FPDFPageObj_CreateNewRect(x, y, w, h)
+                        if do_fill:
+                            raw.FPDFPageObj_SetFillColor(rect, r, g, b, a)
+                        if do_stroke:
+                            sr, sg, sb, sa = _parse_hex_rgba(item.get("color") or "#2563EB", 255)
+                            raw.FPDFPageObj_SetStrokeColor(rect, sr, sg, sb, sa)
+                            raw.FPDFPageObj_SetStrokeWidth(rect, float(item.get("strokeWidth", 2.0)))
+                        raw.FPDFPath_SetDrawMode(rect, raw.FPDF_FILLMODE_WINDING if do_fill else 0, do_stroke)
+                        raw.FPDFPage_InsertObject(page.raw, rect)
+
+                    elif etype == "text":
+                        text_val = (item.get("text") or "").replace("\r\n", "\n")
+                        if not text_val.strip():
+                            continue
+                        font_size = max(6.0, min(96.0, float(item.get("fontSize", 14.0))))
+                        font_family = item.get("fontFamily") or "Helvetica"
+                        if item.get("bold") and font_family == "Helvetica":
+                            font_family = "Helvetica-Bold"
+                        elif item.get("italic") and font_family == "Helvetica":
+                            font_family = "Helvetica-Oblique"
+                        font = get_font(font_family)
+                        r, g, b, a = _parse_hex_rgba(item.get("color") or "#111827", 255)
+                        top_y = (1.0 - ny) * h_pt - font_size * 0.88
+                        line_step = font_size * 1.22
+
+                        for li, line in enumerate(text_val.split("\n")):
+                            if not line:
+                                continue
+                            tobj = raw.FPDFPageObj_CreateTextObj(doc.raw, font, float(font_size))
+                            buf = (ctypes.c_ushort * (len(line) + 1))(*[ord(ch) for ch in line], 0)
+                            raw.FPDFText_SetText(tobj, buf)
+                            raw.FPDFPageObj_SetFillColor(tobj, r, g, b, a)
+                            raw.FPDFPageObj_Transform(tobj, 1, 0, 0, 1, x, top_y - li * line_step)
+                            raw.FPDFPage_InsertObject(page.raw, tobj)
+
+                    elif etype == "check":
+                        r, g, b, a = _parse_hex_rgba(item.get("color") or "#16A34A", 255)
+                        p1x, p1y = x + w * 0.12, y + h * 0.45
+                        p2x, p2y = x + w * 0.42, y + h * 0.16
+                        p3x, p3y = x + w * 0.88, y + h * 0.84
+                        path = raw.FPDFPageObj_CreateNewPath(p1x, p1y)
+                        raw.FPDFPath_LineTo(path, p2x, p2y)
+                        raw.FPDFPath_LineTo(path, p3x, p3y)
+                        raw.FPDFPageObj_SetStrokeColor(path, r, g, b, a)
+                        raw.FPDFPageObj_SetStrokeWidth(path, max(1.5, float(item.get("strokeWidth", 2.5))))
+                        raw.FPDFPath_SetDrawMode(path, 0, 1)
+                        raw.FPDFPage_InsertObject(page.raw, path)
+
+                    elif etype == "ink":
+                        pts = item.get("points") or []
+                        if len(pts) < 2:
+                            continue
+                        r, g, b, a = _parse_hex_rgba(item.get("color") or "#DC2626", 255)
+                        x0, y0 = float(pts[0][0]) * w_pt, (1.0 - float(pts[0][1])) * h_pt
+                        path = raw.FPDFPageObj_CreateNewPath(x0, y0)
+                        for px, py in pts[1:]:
+                            raw.FPDFPath_LineTo(path, float(px) * w_pt, (1.0 - float(py)) * h_pt)
+                        raw.FPDFPageObj_SetStrokeColor(path, r, g, b, a)
+                        raw.FPDFPageObj_SetStrokeWidth(path, max(1.0, float(item.get("strokeWidth", 2.5))))
+                        raw.FPDFPath_SetDrawMode(path, 0, 1)
+                        raw.FPDFPage_InsertObject(page.raw, path)
+
+                    elif etype in ("image", "signature"):
+                        img_path = Path(item.get("imagePath") or "")
+                        if not img_path.exists():
+                            continue
+                        with Image.open(img_path) as pil_img:
+                            if pil_img.mode != "RGBA":
+                                pil_img = pil_img.convert("RGBA")
+                            bmp = pdfium.PdfBitmap.from_pil(pil_img)
+                            img_obj = raw.FPDFPageObj_NewImageObj(doc.raw)
+                            raw.FPDFImageObj_SetBitmap(None, 0, img_obj, bmp.raw)
+                            raw.FPDFImageObj_SetMatrix(img_obj, w, 0, 0, h, x, y)
+                            raw.FPDFPage_InsertObject(page.raw, img_obj)
+
+                raw.FPDFPage_GenerateContent(page.raw)
+
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            doc.save(str(target_path.resolve()))
+            return {"status": "success", "target": str(target_path), "pageCount": len(doc)}
+        finally:
+            doc.close()
+    finally:
+        tmp_pdf.unlink(missing_ok=True)
+
 def convert_document(source: Path, target: Path):
     source_ext = source.suffix.lower().lstrip('.')
     target_ext = target.suffix.lower().lstrip('.')
@@ -323,13 +612,45 @@ def main():
     parser.add_argument("--source", help="Input source file path")
     parser.add_argument("--target", help="Output destination file path")
     parser.add_argument("--inputs", nargs="+", help="Multiple input files for batch merge")
-    parser.add_argument("--action", choices=["convert", "merge-pdf", "split-pdf"], default="convert", help="Action to perform")
+    parser.add_argument("--action", choices=["convert", "merge-pdf", "split-pdf", "pdf-info", "pdf-render", "pdf-apply-edits"], default="convert", help="Action to perform")
     parser.add_argument("--split-format", choices=["pdf", "png", "jpg", "webp"], default="pdf", help="Format when splitting PDF")
     parser.add_argument("--quality", type=int, default=85, help="Image quality (1-100)")
     parser.add_argument("--width", type=int, default=None, help="Resize width")
     parser.add_argument("--height", type=int, default=None, help="Resize height")
+    parser.add_argument("--page", type=int, default=0, help="Zero-based page index for pdf-render")
+    parser.add_argument("--scale", type=float, default=2.0, help="Render scale for pdf-render")
+    parser.add_argument("--rotate", type=int, default=0, help="Clockwise preview rotation (0, 90, 180, 270)")
+    parser.add_argument("--text-out", help="Optional path to write extracted text boxes JSON")
+    parser.add_argument("--edits-json", help="Path to PDF edit manifest JSON")
 
     args = parser.parse_args()
+
+    # PDF EDITOR ACTIONS
+    try:
+        if args.action == "pdf-info":
+            if not args.source or not args.target:
+                sys.stderr.write("Error: --source and --target (thumbnail dir) are required for pdf-info.\n")
+                sys.exit(1)
+            print(json.dumps(pdf_info(Path(args.source), Path(args.target))))
+            sys.exit(0)
+
+        if args.action == "pdf-render":
+            if not args.source or not args.target:
+                sys.stderr.write("Error: --source and --target (png path) are required for pdf-render.\n")
+                sys.exit(1)
+            text_out = Path(args.text_out) if args.text_out else None
+            print(json.dumps(pdf_render_page(Path(args.source), args.page, Path(args.target), text_out, scale=args.scale, rotate_cw=args.rotate)))
+            sys.exit(0)
+
+        if args.action == "pdf-apply-edits":
+            if not args.source or not args.target or not args.edits_json:
+                sys.stderr.write("Error: --source, --target, and --edits-json are required for pdf-apply-edits.\n")
+                sys.exit(1)
+            print(json.dumps(pdf_apply_edits(Path(args.source), Path(args.target), Path(args.edits_json))))
+            sys.exit(0)
+    except Exception as e:
+        sys.stderr.write(f"PDF Editor Error: {str(e)}\n")
+        sys.exit(3)
 
     # ACTION 1: Merge to PDF
     if args.action == "merge-pdf" or args.inputs:

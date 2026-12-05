@@ -270,7 +270,7 @@ public sealed class PdfToolsConverter : IFileConverter
         }
     }
 
-    private static string FindScriptPath()
+    public static string FindScriptPath()
     {
         string[] candidates =
         [

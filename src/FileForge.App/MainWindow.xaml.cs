@@ -75,4 +75,36 @@ public partial class MainWindow : Window
             }
         }
     }
+
+    private void OnOpenPdfEditorClick(object sender, RoutedEventArgs e)
+    {
+        string? initialPdf = null;
+        if (QueueList.SelectedItem is ConversionItemViewModel sel && sel.IsPdf)
+        {
+            initialPdf = sel.SourcePath;
+        }
+        else if (DataContext is MainViewModel vm)
+        {
+            initialPdf = vm.QueueItems.FirstOrDefault(q => q.IsPdf)?.SourcePath;
+        }
+        LaunchPdfEditor(initialPdf);
+    }
+
+    private void OnEditRowPdfClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement elem && elem.DataContext is ConversionItemViewModel itemVm && itemVm.IsPdf)
+        {
+            LaunchPdfEditor(itemVm.SourcePath);
+        }
+    }
+
+    private void LaunchPdfEditor(string? pdfPath)
+    {
+        var editor = new PdfEditorWindow(pdfPath) { Owner = this };
+        editor.ShowDialog();
+        if (!string.IsNullOrEmpty(editor.SavedOutputPath) && System.IO.File.Exists(editor.SavedOutputPath) && DataContext is MainViewModel vm)
+        {
+            vm.RefreshMemory();
+        }
+    }
 }

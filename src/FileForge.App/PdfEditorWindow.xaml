@@ -147,7 +147,7 @@
         <!-- Tool Properties (Right side) -->
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
           <TextBlock Text="Size:" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,4,0" />
-          <ComboBox x:Name="FontSizeCombo" Width="58" FontSize="12" Padding="6,3" SelectionChanged="OnFontSizeChanged" Margin="0,0,10,0" ToolTip="Text font size (pt)">
+          <ComboBox x:Name="FontSizeCombo" Width="68" FontSize="12" Padding="6,3" SelectionChanged="OnFontSizeChanged" Margin="0,0,10,0" ToolTip="Text font size (pt)">
             <ComboBoxItem Content="9" />
             <ComboBoxItem Content="10" />
             <ComboBoxItem Content="11" />
@@ -381,17 +381,23 @@
                       MouseMove="OnCanvasMouseMove"
                       MouseLeftButtonUp="OnCanvasMouseUp" />
 
-              <!-- Floating Inline Text Editor -->
-              <TextBox x:Name="InlineTextBox"
-                       Visibility="Collapsed"
-                       Background="#F8FAFC"
-                       BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
-                       BorderThickness="1.5"
-                       Padding="4,2"
-                       TextWrapping="Wrap"
-                       AcceptsReturn="False"
-                       PreviewKeyDown="OnInlineTextKeyDown"
-                       LostFocus="OnInlineTextLostFocus" />
+              <!-- Floating Inline Text Editor hosted in Canvas so Left/Top position accurately -->
+              <Canvas x:Name="InlineEditorCanvas">
+                <TextBox x:Name="InlineTextBox"
+                         Visibility="Collapsed"
+                         Background="#FFFFFF"
+                         Foreground="#111827"
+                         CaretBrush="#2563EB"
+                         SelectionBrush="#93C5FD"
+                         BorderBrush="#2563EB"
+                         BorderThickness="2"
+                         Padding="4,2"
+                         Margin="0"
+                         TextWrapping="Wrap"
+                         AcceptsReturn="False"
+                         PreviewKeyDown="OnInlineTextKeyDown"
+                         LostFocus="OnInlineTextLostFocus" />
+              </Canvas>
             </Grid>
           </Border>
         </ScrollViewer>

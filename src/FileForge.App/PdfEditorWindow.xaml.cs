@@ -44,6 +44,7 @@ public partial class PdfEditorWindow : Window
     private double _origNx, _origNy, _origNw, _origNh;
     private bool _renderPending;
     private bool _isDirty;
+    private bool _openingInlineEdit;
 
     public string? SavedOutputPath { get; private set; }
 
@@ -498,7 +499,10 @@ public partial class PdfEditorWindow : Window
             {
                 if (e.ClickCount == 2 && hit.Type == "text")
                 {
+                    _dragMode = DragMode.None;
+                    AnnotationsCanvas.ReleaseMouseCapture();
                     BeginInlineTextEdit(hit, pairedWhiteout: null, isNew: false);
+                    e.Handled = true;
                     return;
                 }
                 PushUndoSnapshot();
@@ -524,6 +528,7 @@ public partial class PdfEditorWindow : Window
             {
                 _selectedEdit = existing;
                 BeginInlineTextEdit(existing, pairedWhiteout: null, isNew: false);
+                e.Handled = true;
                 return;
             }
 
@@ -561,9 +566,10 @@ public partial class PdfEditorWindow : Window
                 _selectedEdit = textEdit;
                 _isDirty = true;
                 UpdatePageLabels();
-                RedrawAnnotations();
                 BeginInlineTextEdit(textEdit, whiteout, isNew: false);
-                StatusText.Text = "Editing existing PDF text — whiteout cover applied automatically.";
+                RedrawAnnotations();
+                StatusText.Text = "Editing text — type your changes and press Enter (or click outside) to commit.";
+                e.Handled = true;
                 return;
             }
 
@@ -583,8 +589,9 @@ public partial class PdfEditorWindow : Window
             _selectedEdit = newText;
             _isDirty = true;
             UpdatePageLabels();
-            RedrawAnnotations();
             BeginInlineTextEdit(newText, pairedWhiteout: null, isNew: true);
+            RedrawAnnotations();
+            e.Handled = true;
             return;
         }
 
@@ -737,25 +744,38 @@ public partial class PdfEditorWindow : Window
 
     private void BeginInlineTextEdit(PdfEditItem item, PdfEditItem? pairedWhiteout, bool isNew)
     {
+        _openingInlineEdit = true;
         _inlineEditingItem = item;
         _inlinePairedWhiteout = pairedWhiteout;
         _inlineEditingIsNew = isNew;
 
         double w = PageStage.Width;
         double h = PageStage.Height;
-        double left = item.Nx * w;
-        double top = item.Ny * h;
-        double minW = Math.Max(140, item.Nw * w);
+        double left = Math.Max(0, item.Nx * w - 4);
+        double top = Math.Max(0, item.Ny * h - 3);
+        double minW = Math.Max(160, item.Nw * w);
 
         Canvas.SetLeft(InlineTextBox, left);
         Canvas.SetTop(InlineTextBox, top);
         InlineTextBox.MinWidth = minW;
+        InlineTextBox.MaxWidth = Math.Max(minW, w - left - 8);
         InlineTextBox.FontSize = Math.Max(9, item.FontSize * _zoom);
         InlineTextBox.Foreground = ParseBrush(item.Color, "#111827");
-        InlineTextBox.Text = item.Text;
+        InlineTextBox.Text = item.Text ?? string.Empty;
         InlineTextBox.Visibility = Visibility.Visible;
-        InlineTextBox.Focus();
-        InlineTextBox.SelectAll();
+
+        RedrawAnnotations();
+
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () =>
+        {
+            if (InlineTextBox.Visibility == Visibility.Visible)
+            {
+                InlineTextBox.Focus();
+                Keyboard.Focus(InlineTextBox);
+                InlineTextBox.SelectAll();
+            }
+            _openingInlineEdit = false;
+        });
     }
 
     private void OnInlineTextKeyDown(object sender, KeyEventArgs e)
@@ -774,6 +794,7 @@ public partial class PdfEditorWindow : Window
 
     private void OnInlineTextLostFocus(object sender, RoutedEventArgs e)
     {
+        if (_openingInlineEdit) return;
         CommitInlineTextIfOpen();
     }
 
@@ -1140,6 +1161,12 @@ public partial class PdfEditorWindow : Window
             return;
         }
 
+        if ((e.Key == Key.Enter || e.Key == Key.F2) && _selectedEdit is { Type: "text" })
+        {
+            BeginInlineTextEdit(_selectedEdit, pairedWhiteout: null, isNew: false);
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Delete && _selectedEdit is not null)
         {
             OnDeleteSelectedClick(sender, e);

@@ -272,19 +272,27 @@ public sealed class PdfToolsConverter : IFileConverter
 
     public static string FindScriptPath()
     {
-        string[] candidates =
-        [
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "converter_cli.py")),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "src", "FileForge.Adapters.Python", "converter_cli.py")),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "FileForge.Adapters.Python", "converter_cli.py")),
-            @"D:\Projects\File editor\src\FileForge.Adapters.Python\converter_cli.py"
-        ];
+        var bundled = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "converter_cli.py"));
+        if (File.Exists(bundled)) return bundled;
 
-        foreach (var c in candidates)
+        foreach (var startDir in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
         {
-            if (File.Exists(c)) return c;
+            var dir = new DirectoryInfo(Path.GetFullPath(startDir));
+            for (int depth = 0; depth < 10 && dir is not null; depth++, dir = dir.Parent)
+            {
+                string[] relativeCandidates =
+                [
+                    Path.Combine(dir.FullName, "converter_cli.py"),
+                    Path.Combine(dir.FullName, "src", "FileForge.Adapters.Python", "converter_cli.py"),
+                    Path.Combine(dir.FullName, "FileForge.Adapters.Python", "converter_cli.py")
+                ];
+                foreach (var candidate in relativeCandidates)
+                {
+                    if (File.Exists(candidate)) return candidate;
+                }
+            }
         }
 
-        return candidates.Last();
+        return bundled;
     }
 }

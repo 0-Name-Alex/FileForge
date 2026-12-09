@@ -128,22 +128,5 @@ public sealed class PythonBridgeConverter : IFileConverter
         }
     }
 
-    private static string FindScriptPath()
-    {
-        // 1. Direct relative from project root
-        string[] candidates =
-        [
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "converter_cli.py")),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "src", "FileForge.Adapters.Python", "converter_cli.py")),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "FileForge.Adapters.Python", "converter_cli.py")),
-            @"D:\Projects\File editor\src\FileForge.Adapters.Python\converter_cli.py"
-        ];
-
-        foreach (var c in candidates)
-        {
-            if (File.Exists(c)) return c;
-        }
-
-        return candidates.Last();
-    }
+    private static string FindScriptPath() => PdfToolsConverter.FindScriptPath();
 }
